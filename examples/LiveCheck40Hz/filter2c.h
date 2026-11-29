@@ -1,7 +1,8 @@
 /*
  * filter2c runtime: a cascade of biquad (second-order) filter sections.
  *
- * Each section uses the Direct Form II Transposed structure in float:
+ * Each section uses the Direct Form II Transposed structure (float, and double
+ * under the names ending in _d):
  *
  *     y    = b0 * x + z1
  *     z1   = b1 * x - a1 * y + z2
@@ -52,6 +53,47 @@ static inline float filter2c_process(const filter2c_sos *f, float x)
         const filter2c_section *s = &f->sections[i];
         float *z = &f->state[2u * i];
         float y = s->b0 * x + z[0];
+        z[0] = s->b1 * x - s->a1 * y + z[1];
+        z[1] = s->b2 * x - s->a2 * y;
+        x = y;
+    }
+    return x;
+}
+
+/*
+ * Double precision (64 bit) version of the same structure, for filters whose poles
+ * lie very close to the unit circle (for example a 0.5 Hz edge at a high sampling
+ * rate) where 32 bit float is not precise enough. The float names above are
+ * unchanged. On a chip without a 64 bit floating point unit this is much slower.
+ */
+typedef struct {
+    double b0, b1, b2;
+    double a1, a2;
+} filter2c_section_d;
+
+typedef struct {
+    const filter2c_section_d *sections;
+    double *state;       /* 2 * count doubles, owned by the generated header */
+    unsigned int count;  /* number of sections */
+} filter2c_sos_d;
+
+/* Clear the filter memory. Call once before the first sample. */
+static inline void filter2c_reset_d(const filter2c_sos_d *f)
+{
+    unsigned int i;
+    for (i = 0; i < 2u * f->count; ++i) {
+        f->state[i] = 0.0;
+    }
+}
+
+/* Filter one sample and return the filtered value. */
+static inline double filter2c_process_d(const filter2c_sos_d *f, double x)
+{
+    unsigned int i;
+    for (i = 0; i < f->count; ++i) {
+        const filter2c_section_d *s = &f->sections[i];
+        double *z = &f->state[2u * i];
+        double y = s->b0 * x + z[0];
         z[0] = s->b1 * x - s->a1 * y + z[1];
         z[1] = s->b2 * x - s->a2 * y;
         x = y;

@@ -43,3 +43,23 @@ def test_committed_example_matches_the_tool(tmp_path, folder, log, design, name,
     for path in fresh.iterdir():
         assert (committed / path.name).read_bytes() == path.read_bytes(), path.name
     assert (committed / "filter2c.h").read_bytes() == (ROOT / "src" / "filter2c.h").read_bytes()
+
+
+def test_saved_double_board_log_passes_and_is_exact():
+    """The double precision ECG band at 1 kHz, which float32 cannot do (README, Double precision)."""
+    text = (ROOT / "results" / "esp32-s3-ecg-double-board-log.txt").read_text(encoding="utf-8")
+    report = check_board_log(ROOT / "examples" / "ESP32SelfTestEcgDouble", text)
+    assert report.passed and report.precision == "double"
+    assert report.tolerance == 1e-9
+    assert report.max_abs_error == 0.0 and report.identical_to_pc_build in (True, None)
+    assert report.cpu_mhz == 240
+    assert report.cycles_per_sample == pytest.approx(1622.0, abs=5.0)
+
+
+def test_committed_double_example_matches_the_tool(tmp_path):
+    fresh = tmp_path / "ESP32SelfTestEcgDouble"
+    create_sketch(butterworth_bandpass(2, 0.5, 40, 1000), "ecg1k", fresh, precision="double")
+    committed = ROOT / "examples" / "ESP32SelfTestEcgDouble"
+    assert sorted(p.name for p in committed.iterdir()) == sorted(p.name for p in fresh.iterdir())
+    for path in fresh.iterdir():
+        assert (committed / path.name).read_bytes() == path.read_bytes(), path.name

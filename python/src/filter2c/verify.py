@@ -18,9 +18,15 @@ from pathlib import Path
 import numpy as np
 from scipy import signal
 
-from .design import FilterDesign
+from .design import FilterDesign, check_precision
 
-DEFAULT_TOLERANCE = 1e-4  # largest allowed error, as a fraction of the output peak
+DEFAULT_TOLERANCE = 1e-4  # largest allowed error, as a fraction of the output peak (float)
+DEFAULT_TOLERANCE_DOUBLE = 1e-9  # the same for double precision output
+
+
+def default_tolerance(precision: str = "float") -> float:
+    """The default allowed error for the given output precision."""
+    return DEFAULT_TOLERANCE_DOUBLE if check_precision(precision) == "double" else DEFAULT_TOLERANCE
 
 
 class VerificationError(RuntimeError):
@@ -53,11 +59,18 @@ def find_compiler() -> str | None:
     return None
 
 
-def check_stability(design: FilterDesign) -> Stability:
-    """Check that the float32-rounded filter is still stable."""
+def check_stability(design: FilterDesign, precision: str = "float") -> Stability:
+    """Check that the filter is still stable after rounding to the output precision.
+
+    For "double" the coefficients are not rounded at all (they are already doubles).
+    """
+    check_precision(precision)
     radius = 0.0
     for _b0, _b1, _b2, _a0, a1, a2 in design.sos:
-        rounded = [1.0, float(np.float32(a1)), float(np.float32(a2))]
+        if precision == "double":
+            rounded = [1.0, float(a1), float(a2)]
+        else:
+            rounded = [1.0, float(np.float32(a1)), float(np.float32(a2))]
         radius = max(radius, float(np.max(np.abs(np.roots(rounded)))))
     return Stability(max_pole_radius=radius, margin=1.0 - radius, stable=radius < 1.0)
 
@@ -89,28 +102,41 @@ _HARNESS = """#include <stdio.h>
 int main(int argc, char **argv)
 {{
     FILE *in;
-    float x;
+    {c_type} x;
     if (argc != 2) return 2;
     in = fopen(argv[1], "r");
     if (!in) return 3;
-    filter2c_reset(&{name});
-    while (fscanf(in, "%f", &x) == 1) {{
-        printf("%.9g\\n", filter2c_process(&{name}, x));
+    filter2c_reset{suffix}(&{name});
+    while (fscanf(in, "{scan}", &x) == 1) {{
+        printf("{show}\\n", filter2c_process{suffix}(&{name}, x));
     }}
     fclose(in);
     return 0;
 }}
 """
 
+# What differs between the two precisions in the test program: the C type, the function
+# names, and how many digits are needed to write a value so that it reads back exactly.
+_HARNESS_PARTS = {
+    "float": {"c_type": "float", "suffix": "", "scan": "%f", "show": "%.9g", "digits": 9},
+    "double": {"c_type": "double", "suffix": "_d", "scan": "%lf", "show": "%.17g", "digits": 17},
+}
+
 
 def run_c_filter(
-    header: str, runtime: str, name: str, x: np.ndarray, compiler: str | None = None
+    header: str,
+    runtime: str,
+    name: str,
+    x: np.ndarray,
+    compiler: str | None = None,
+    precision: str = "float",
 ) -> np.ndarray:
     """Compile the generated header into a tiny program and filter ``x`` with it.
 
-    The input is passed as text with 9 significant digits, so the C program
-    reads back exactly the same float32 values that Python holds.
+    The input is passed as text with 9 significant digits (17 for "double"), so the
+    C program reads back exactly the same values that Python holds.
     """
+    parts = _HARNESS_PARTS[check_precision(precision)]
     compiler = compiler or find_compiler()
     if compiler is None:
         raise VerificationError("no C compiler found (looked for gcc, clang, cc)")
@@ -119,9 +145,13 @@ def run_c_filter(
         folder = Path(tmp)
         (folder / f"{name}.h").write_text(header, encoding="utf-8", newline="\n")
         (folder / "filter2c.h").write_text(runtime, encoding="utf-8", newline="\n")
-        (folder / "main.c").write_text(_HARNESS.format(name=name), encoding="utf-8", newline="\n")
+        (folder / "main.c").write_text(
+            _HARNESS.format(name=name, **{k: v for k, v in parts.items() if k != "digits"}),
+            encoding="utf-8", newline="\n",
+        )
+        digits = parts["digits"]
         (folder / "input.txt").write_text(
-            "\n".join(f"{float(v):.9g}" for v in x), encoding="utf-8", newline="\n"
+            "\n".join(f"{float(v):.{digits}g}" for v in x), encoding="utf-8", newline="\n"
         )
         exe = folder / "run.exe"
         try:
@@ -147,13 +177,19 @@ def compare_with_scipy(
     header: str,
     runtime: str,
     name: str,
-    tolerance: float = DEFAULT_TOLERANCE,
+    tolerance: float | None = None,
     compiler: str | None = None,
     tones_hz: tuple[float, ...] = (),
+    precision: str = "float",
 ) -> Comparison:
-    """Run the test signal through the C code and through SciPy and compare."""
+    """Run the test signal through the C code and through SciPy and compare.
+
+    ``tolerance`` defaults to 1e-4 for float and 1e-9 for double output.
+    """
+    if tolerance is None:
+        tolerance = default_tolerance(precision)
     x = make_test_signal(design.fs_hz, tones_hz=tones_hz)
-    from_c = run_c_filter(header, runtime, name, x, compiler)
+    from_c = run_c_filter(header, runtime, name, x, compiler, precision)
     reference = signal.sosfilt(design.sos, x.astype(np.float64))
     if from_c.shape != reference.shape:
         raise VerificationError(
@@ -199,6 +235,7 @@ def measure_attenuation(
     frequency_hz: float | None = None,
     minimum_db: float = DEFAULT_MIN_ATTENUATION_DB,
     compiler: str | None = None,
+    precision: str = "float",
 ) -> Attenuation:
     """Feed a sine wave of amplitude 1 through the compiled C code and measure what is left.
 
@@ -206,15 +243,17 @@ def measure_attenuation(
     ignored. How long depends on how close the poles are to the unit circle.
     """
     frequency = design.cutoff_hz if frequency_hz is None else frequency_hz
-    radius = check_stability(design).max_pole_radius
+    radius = check_stability(design, precision).max_pole_radius
     if radius >= 1.0:
         raise VerificationError("the filter is not stable, so its attenuation is meaningless")
     settle = int(min(max(25.0 / (1.0 - radius), 2000.0), 100_000.0))
     window = int(round(50 * design.fs_hz / frequency))  # about 50 periods
     window = min(max(window, 100), 100_000)
     n = np.arange(settle + window)
-    x = np.sin(2 * np.pi * frequency * n / design.fs_hz).astype(np.float32)
-    y = run_c_filter(header, runtime, name, x, compiler)
+    x = np.sin(2 * np.pi * frequency * n / design.fs_hz)
+    if precision == "float":
+        x = x.astype(np.float32)
+    y = run_c_filter(header, runtime, name, x, compiler, precision)
     residual = _tone_amplitude(y[settle:], design.fs_hz, frequency)
     attenuation_db = -20.0 * float(np.log10(max(residual, 1e-12)))
     return Attenuation(

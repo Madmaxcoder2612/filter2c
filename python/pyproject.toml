@@ -7,7 +7,7 @@ name = "filter2c"
 version = "0.1.0"
 description = "Design digital filters with SciPy and generate verified, dependency-free C code for microcontrollers."
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "Abhishek Vijay Potekar" }]
@@ -21,7 +21,7 @@ classifiers = [
     "Topic :: Scientific/Engineering",
     "Topic :: Software Development :: Code Generators",
 ]
-dependencies = ["numpy>=1.24", "scipy>=1.10"]
+dependencies = ["numpy>=1.26", "scipy>=1.12"]
 
 [project.optional-dependencies]
 test = ["pytest>=7"]

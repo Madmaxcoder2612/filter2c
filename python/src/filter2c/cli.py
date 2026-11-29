@@ -17,6 +17,7 @@ from pathlib import Path
 from . import __version__
 from .codegen import check_name, generate_header, runtime_header
 from .design import (
+    PRECISIONS,
     FilterDesign,
     butterworth_bandpass,
     butterworth_highpass,
@@ -33,6 +34,7 @@ from .target import check_board_log, create_sketch
 from .verify import (
     DEFAULT_MIN_ATTENUATION_DB,
     DEFAULT_TOLERANCE,
+    DEFAULT_TOLERANCE_DOUBLE,
     VerificationError,
     check_stability,
     compare_with_scipy,
@@ -42,8 +44,8 @@ from .verify import (
 _FLOAT_HINT = (
     "hint: 32-bit float loses precision when the cutoff is a very small fraction "
     "of the sampling rate. Lower the sampling rate (filter fewer samples per "
-    "second), raise the cutoff, or accept a larger --tolerance if your "
-    "application allows it."
+    "second), raise the cutoff, accept a larger --tolerance if your "
+    "application allows it, or generate double precision code with --precision double."
 )
 
 
@@ -85,8 +87,9 @@ def _add_notch_arguments(parser: argparse.ArgumentParser) -> None:
 
 def _add_tolerance_argument(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
-        "--tolerance", type=float, default=DEFAULT_TOLERANCE,
-        help=f"allowed error as a fraction of the output peak (default: {DEFAULT_TOLERANCE:g})",
+        "--tolerance", type=float, default=None,
+        help="allowed error as a fraction of the output peak "
+             f"(default: {DEFAULT_TOLERANCE:g} for float, {DEFAULT_TOLERANCE_DOUBLE:g} for double)",
     )
 
 
@@ -101,6 +104,12 @@ def _add_generate_arguments(parser: argparse.ArgumentParser) -> None:
         help="compile the result and compare it with SciPy (needs a C compiler)",
     )
     _add_tolerance_argument(parser)
+    parser.add_argument(
+        "--precision", choices=PRECISIONS, default="float",
+        help="number type of the generated code: float (32 bit, default) or double (64 bit; "
+             "needed when the cutoff is a very small fraction of the sampling rate, slower on "
+             "chips without a 64 bit floating point unit)",
+    )
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -150,6 +159,11 @@ def build_parser() -> argparse.ArgumentParser:
             help="sketch folder to create (its name becomes the sketch name)",
         )
         p.add_argument(
+            "--precision", choices=PRECISIONS, default="float",
+            help="number type of the filter on the board: float (default) or double "
+                 "(not available together with --live)",
+        )
+        p.add_argument(
             "--live", action="store_true",
             help="write a live-check sketch that uses the board's analog input, with one "
                  "jumper wire between two pins, instead of the stored-signal self-test",
@@ -197,7 +211,8 @@ def _run_generate(args: argparse.Namespace) -> int:
     check_name(args.name)
     design = _design_from_args(args)
 
-    header = generate_header(design, args.name)
+    precision = args.precision
+    header = generate_header(design, args.name, precision)
     runtime = runtime_header()
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(header, encoding="utf-8", newline="\n")
@@ -208,10 +223,10 @@ def _run_generate(args: argparse.Namespace) -> int:
         target.write_text(runtime, encoding="utf-8", newline="\n")
         print(f"Wrote {target}")
 
-    stability = check_stability(design)
+    stability = check_stability(design, precision)
     verdict = "stable" if stability.stable else "UNSTABLE"
     print(
-        f"Stability after rounding to float: {verdict} "
+        f"Stability after rounding to {precision}: {verdict} "
         f"(largest pole radius {stability.max_pole_radius:.9f})"
     )
     if not stability.stable:
@@ -221,7 +236,8 @@ def _run_generate(args: argparse.Namespace) -> int:
         is_notch = args.filter == "notch"
         tones = (design.cutoff_hz,) if is_notch else ()
         result = compare_with_scipy(
-            design, header, runtime, args.name, args.tolerance, tones_hz=tones
+            design, header, runtime, args.name, args.tolerance, tones_hz=tones,
+            precision=precision,
         )
         status = "PASS" if result.passed else "FAIL"
         print(
@@ -232,7 +248,8 @@ def _run_generate(args: argparse.Namespace) -> int:
         failed = not result.passed
         if is_notch:
             att = measure_attenuation(
-                design, header, runtime, args.name, minimum_db=args.min_attenuation_db
+                design, header, runtime, args.name, minimum_db=args.min_attenuation_db,
+                precision=precision,
             )
             att_status = "PASS" if att.passed else "FAIL"
             print(
@@ -241,7 +258,8 @@ def _run_generate(args: argparse.Namespace) -> int:
             )
             failed = failed or not att.passed
         if failed:
-            print(_FLOAT_HINT, file=sys.stderr)
+            if precision == "float":
+                print(_FLOAT_HINT, file=sys.stderr)
             return 1
     return 0
 
@@ -249,6 +267,8 @@ def _run_generate(args: argparse.Namespace) -> int:
 def _run_target_sketch(args: argparse.Namespace) -> int:
     design = _design_from_args(args)
     if args.live:
+        if args.precision != "float":
+            raise ValueError("--live is only available with float precision")
         files = create_live_sketch(design, args.name, args.output)
         print(f"Wrote live-check sketch folder {args.output} ({design.describe()}):")
         for path in files:
@@ -260,7 +280,7 @@ def _run_target_sketch(args: argparse.Namespace) -> int:
             f"filter2c check-live-log {args.output} <that file>"
         )
         return 0
-    files = create_sketch(design, args.name, args.output)
+    files = create_sketch(design, args.name, args.output, precision=args.precision)
     print(f"Wrote sketch folder {args.output} ({design.describe()}):")
     for path in files:
         print(f"  {path.name}")
@@ -296,15 +316,17 @@ def _run_check_board_log(args: argparse.Namespace) -> int:
         f"(this filter alone could keep up with up to {report.max_sample_rate_hz / 1000:.0f} kHz)"
     )
     if not report.passed:
-        print(_FLOAT_HINT, file=sys.stderr)
+        if report.precision == "float":
+            print(_FLOAT_HINT, file=sys.stderr)
         return 1
     return 0
 
 
 def _run_check_live_log(args: argparse.Namespace) -> int:
+    tolerance = DEFAULT_TOLERANCE if args.tolerance is None else args.tolerance
     report = check_live_log(
         args.sketch, args.log.read_text(encoding="utf-8", errors="replace"),
-        args.tolerance, args.max_period_error, args.min_swing,
+        tolerance, args.max_period_error, args.min_swing,
     )
 
     def word(ok: bool) -> str:

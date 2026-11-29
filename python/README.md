@@ -12,7 +12,7 @@ The code generation is the easy part. The point of this project is the **check**
 pip install filter2c
 ```
 
-Needs Python 3.10 or newer. For `--verify` you also need a C compiler (gcc or clang).
+Needs Python 3.11 or newer. For `--verify` you also need a C compiler (gcc or clang).
 
 ## Use it
 
@@ -43,9 +43,11 @@ filter2c_reset(&lp40);                  /* once, before the first sample */
 float y = filter2c_process(&lp40, x);   /* once per sample, at exactly 1000 Hz */
 ```
 
+If 32-bit float is not precise enough for your filter (for example an ECG band-pass from 0.5 Hz at 1 kHz), add `--precision double`. The generated code then uses 64-bit numbers and the `filter2c_process_d` function. It is much slower on chips without a 64-bit floating-point unit.
+
 ## What it checks
 
-- The filter stays stable after its coefficients are rounded to 32-bit float.
+- The filter stays stable after its coefficients are rounded to the output precision (32-bit float by default).
 - The compiled C code matches SciPy on a test signal. For a notch filter it also measures how much of a tone at the notch frequency is removed.
 - On a real ESP32 board, `filter2c target-sketch` writes a sketch that runs the filter on the board, and `filter2c check-board-log` checks what the board printed. `--live` does the same with the board's own analog input and one jumper wire.
 

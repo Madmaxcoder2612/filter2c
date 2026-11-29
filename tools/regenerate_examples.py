@@ -50,6 +50,12 @@ def main() -> None:
     ):
         for path in create_sketch(design, name, EXAMPLES / folder):
             print("wrote", path.relative_to(ROOT))
+    # The case that 32 bit float cannot do at 1 kHz: the ECG band, as 64 bit double.
+    for path in create_sketch(
+        butterworth_bandpass(2, 0.5, 40, 1000), "ecg1k", EXAMPLES / "ESP32SelfTestEcgDouble",
+        precision="double",
+    ):
+        print("wrote", path.relative_to(ROOT))
     for path in create_live_sketch(butterworth_lowpass(4, 40, 1000), "lp40", EXAMPLES / "LiveCheck40Hz"):
         print("wrote", path.relative_to(ROOT))
 

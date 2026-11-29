@@ -3,7 +3,7 @@
 [![CI](https://github.com/Madmaxcoder2612/filter2c/actions/workflows/ci.yml/badge.svg)](https://github.com/Madmaxcoder2612/filter2c/actions/workflows/ci.yml)
 [![PyPI](https://img.shields.io/pypi/v/filter2c)](https://pypi.org/project/filter2c/)
 [![Arduino Library Manager](https://img.shields.io/badge/Arduino%20Library%20Manager-filter2c-00979D)](#using-it-on-a-microcontroller)
-[![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue)](https://www.python.org/downloads/)
+[![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)](https://www.python.org/downloads/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![Status: early alpha](https://img.shields.io/badge/status-early%20alpha-orange)](#limitations)
 
@@ -102,11 +102,11 @@ Tests also check that a 200 Hz tone passes with less than 0.1 dB change, that th
 | Band-pass 1 to 40 Hz | 250 Hz | 0.9824 | 3.1e-05 | pass |
 | Band-pass 1 to 40 Hz | 1000 Hz | 0.9956 | 1.3e-04 | **fail** |
 
-So the usual ECG rate of 250 Hz works in float32 with little margin, and 1 kHz does not. The tool tells you when that happens. Double precision output is planned for exactly this case.
+So the usual ECG rate of 250 Hz works in float32 with little margin, and 1 kHz does not. The tool tells you when that happens, and the fix is double precision output: add `--precision double` and the 0.5 to 40 Hz band-pass at 1 kHz passes with an error of 0 (identical to SciPy on the test signal, limit 1e-9), also on the real board (see [Double precision](#double-precision)). The price is speed: on the ESP32-S3 the double version takes about 35 times as many clock cycles.
 
 ## Quick start
 
-Requires Python 3.10 or newer and, for `--verify`, a C compiler (gcc or clang).
+Requires Python 3.11 or newer and, for `--verify`, a C compiler (gcc or clang).
 
 ```bash
 pip install filter2c
@@ -254,6 +254,16 @@ The sketch is also tested on the PC against a small stand-in for the Arduino fun
 
 All four passed. The two filters with a cutoff close to zero frequency (high-pass and ECG band-pass) are the ones that come closest to the limit, about 50 % and 70 % of it, which matches the float32 behaviour described above. The times cover the filter only, after a warm-up pass, and exclude reading an ADC or printing.
 
+### Double precision
+
+`--precision double` writes 64-bit coefficients and uses the `_d` functions of `filter2c.h` (`filter2c_process_d` and so on). The float names and the default output are unchanged. The same self-test was run with it on the same ESP32-S3, for the ECG band-pass at 1 kHz, the case that float32 cannot do. [The log](results/esp32-s3-ecg-double-board-log.txt) is kept in the repository and a test checks it.
+
+| Filter | Sampling rate | Output | Error against SciPy (limit 1e-9) | Clock cycles per sample | Time per sample |
+|---|---|---|---|---|---|
+| Butterworth band-pass, order 2 per edge, 0.5 to 40 Hz (ECG band) | 1000 Hz | double | 0 (all 1024 samples identical to SciPy and to the PC build) | 1622 | 6.8 µs |
+
+For comparison, the same band-pass in float takes 46 cycles (0.19 µs). The ESP32-S3 has a floating-point unit for 32-bit numbers only, so 64-bit arithmetic is done in software, about 35 times slower. At 1 kHz sampling the double filter still uses only 0.7 % of one core, but use float whenever the check passes. The result is exactly 0 because SciPy and the generated code use the same filter structure, and both calculate in 64 bits. The check therefore proves the generated code and the board arithmetic, not the choice of filter structure. As before the timing covers the filter only, after a warm-up pass.
+
 ## Live check with the board's analog input
 
 The self-test above feeds the filter a stored signal. The **live check** uses the board's own analog-to-digital converter (ADC) instead, so it covers the whole path: real analog input, real timing, real filter. It needs no extra parts, only **one jumper wire**: the board drives one of its pins as a slow 5 Hz square wave, and you connect that pin to the analog input.
@@ -343,6 +353,7 @@ Fitting sine waves to the 47 samples in the screenshot gives these amplitudes, i
 | [docs/releasing.md](docs/releasing.md), [CONTRIBUTING.md](CONTRIBUTING.md) | How a release is made, and how to contribute |
 | [examples/ESP32SelfTest/](examples/ESP32SelfTest/) | Ready-to-upload ESP32 self-test sketch (low-pass) |
 | [examples/ESP32SelfTestHighpass/](examples/ESP32SelfTestHighpass/), [ESP32SelfTestEcg](examples/ESP32SelfTestEcg/), [ESP32SelfTestNotch](examples/ESP32SelfTestNotch/) | The same self-test for the high-pass, the ECG band-pass and the notch |
+| [examples/ESP32SelfTestEcgDouble/](examples/ESP32SelfTestEcgDouble/) | The same self-test with double precision, for the ECG band at 1 kHz |
 | [examples/HumNotch50Hz/](examples/HumNotch50Hz/) | Sketch that removes 50 Hz hum from an analog pin, and its generated header |
 | [results/](results/) | The real serial logs from the ESP32-S3 runs, one per filter type |
 | [NOTICE.md](NOTICE.md) | Prior art, licences, trademarks |
@@ -361,7 +372,7 @@ Fitting sine waves to the 47 samples in the screenshot gives these amplitudes, i
 ## Limitations
 
 - **One board tested.** The self-test has passed on one ESP32-S3 (see [Testing on a real board](#testing-on-a-real-board)). Other boards, such as the classic ESP32 or the Arduino UNO R4, have not been tried. Besides the self-tests, the [live check](#live-check-with-the-boards-analog-input) and the hum demo have run on it. The PC tests use a C compiler (C99 and C++11, warnings as errors) and a small stand-in for the Arduino functions. The examples are also built with `arduino-cli`: checked locally for the ESP32-S3 (esp32 core 3.3.12), and the CI builds them for the ESP32-S3 and the Arduino UNO R4 WiFi.
-- **Float32 only.** The error grows when the cutoff is below roughly 1 % of the sampling rate (see the table above). Fixed-point and double precision output are not available yet.
+- **Float32 by default.** The error grows when the cutoff is below roughly 1 % of the sampling rate (see the table above). Double precision output fixes that but is slow on chips without a 64-bit floating-point unit (about 35 times slower on the ESP32-S3). Double precision has been run on one board and one filter (the ECG band at 1 kHz). Fixed-point output is not available yet.
 - **Four filter types.** Butterworth low-pass, high-pass and band-pass, and a single-section notch. The notch is checked with one pure tone at its centre frequency. It has been tried live on one ESP32-S3 (the hum demo). All four have passed the self-test on one ESP32-S3 (see the table in [Testing on a real board](#testing-on-a-real-board)).
 - **ECG filters are tight in float32.** The 0.5 to 40 Hz band-pass passes at 250 Hz and 500 Hz sampling with little margin and fails at 1 kHz (see the table above). On the board it used about 70 % of the error limit at 250 Hz. It has not been tested on real ECG data.
 - **The check covers one test signal.** It compares the output on a fixed signal (three sine waves and noise). It does not prove correctness for every possible input, and it does not check overflow behaviour or timing on the target.
@@ -370,7 +381,7 @@ Fitting sine waves to the 47 samples in the screenshot gives these amplitudes, i
 
 ## Next steps
 
-1. Double precision output, which the ECG band-pass needs at higher sampling rates, with a speed measurement on the ESP32-S3. Then Q15/Q31 fixed-point output with an overflow check.
+1. Q15/Q31 fixed-point output with an overflow check.
 2. Notches at the mains harmonics (100 and 150 Hz), which the hum demo shows are left over, and a notch that stays centred when the mains frequency drifts.
 3. Run the self-test and the live check on a classic ESP32 and an UNO R4.
 4. Check the worst-case error over many test signals, not just one.

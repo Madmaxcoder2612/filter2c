@@ -57,6 +57,16 @@ class FilterDesign:
         )
 
 
+PRECISIONS = ("float", "double")
+
+
+def check_precision(precision: str) -> str:
+    """Return ``precision`` if it is "float" or "double", else raise ValueError."""
+    if precision not in PRECISIONS:
+        raise ValueError(f"precision must be one of {PRECISIONS}, not {precision!r}")
+    return precision
+
+
 def _check_order(order: int) -> int:
     if isinstance(order, bool) or not isinstance(order, (int, np.integer)):
         raise ValueError(f"order must be an integer, got {order!r}")
