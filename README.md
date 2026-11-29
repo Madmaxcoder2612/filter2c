@@ -102,7 +102,7 @@ Tests also check that a 200 Hz tone passes with less than 0.1 dB change, that th
 | Band-pass 1 to 40 Hz | 250 Hz | 0.9824 | 3.1e-05 | pass |
 | Band-pass 1 to 40 Hz | 1000 Hz | 0.9956 | 1.3e-04 | **fail** |
 
-So the usual ECG rate of 250 Hz works in float32 with little margin, and 1 kHz does not. The tool tells you when that happens, and the fix is double precision output: add `--precision double` and the 0.5 to 40 Hz band-pass at 1 kHz passes with an error of 0 (identical to SciPy on the test signal, limit 1e-9), also on the real board (see [Double precision](#double-precision)). The price is speed: on the ESP32-S3 the double version takes about 35 times as many clock cycles.
+So the usual ECG rate of 250 Hz works in float32 with little margin, and 1 kHz does not. The tool tells you when that happens, and the fix is double precision output: add `--precision double` and the 0.5 to 40 Hz band-pass at 1 kHz passes with an error far below the limit of 1e-9 (below 1e-12 in every run), also on the real board (see [Double precision](#double-precision)). The price is speed: on the ESP32-S3 the double version takes about 35 times as many clock cycles.
 
 ## Quick start
 
@@ -260,9 +260,9 @@ All four passed. The two filters with a cutoff close to zero frequency (high-pas
 
 | Filter | Sampling rate | Output | Error against SciPy (limit 1e-9) | Clock cycles per sample | Time per sample |
 |---|---|---|---|---|---|
-| Butterworth band-pass, order 2 per edge, 0.5 to 40 Hz (ECG band) | 1000 Hz | double | 0 (all 1024 samples identical to SciPy and to the PC build) | 1622 | 6.8 µs |
+| Butterworth band-pass, order 2 per edge, 0.5 to 40 Hz (ECG band) | 1000 Hz | double | 0 on the author's PC (all 1024 samples identical to SciPy and to the PC build); about 3e-13 when the check runs on Linux | 1622 | 6.8 µs |
 
-For comparison, the same band-pass in float takes 46 cycles (0.19 µs). The ESP32-S3 has a floating-point unit for 32-bit numbers only, so 64-bit arithmetic is done in software, about 35 times slower. At 1 kHz sampling the double filter still uses only 0.7 % of one core, but use float whenever the check passes. The result is exactly 0 because SciPy and the generated code use the same filter structure, and both calculate in 64 bits. The check therefore proves the generated code and the board arithmetic, not the choice of filter structure. As before the timing covers the filter only, after a warm-up pass.
+For comparison, the same band-pass in float takes 46 cycles (0.19 µs). The ESP32-S3 has a floating-point unit for 32-bit numbers only, so 64-bit arithmetic is done in software, about 35 times slower. At 1 kHz sampling the double filter still uses only 0.7 % of one core, but use float whenever the check passes. The error is 0, or at most about 1e-13, because SciPy and the generated code use the same filter structure and both calculate in 64 bits; the small difference between platforms comes from SciPy rounding the last digit of the filter design differently, so a generated double header can differ in its last digit between machines. The check therefore proves the generated code and the board arithmetic, not the choice of filter structure. As before the timing covers the filter only, after a warm-up pass.
 
 ## Live check with the board's analog input
 

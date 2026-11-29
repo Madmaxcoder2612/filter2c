@@ -32,8 +32,6 @@ jobs:
         run: filter2c butter-bandpass --order 2 --low 0.5 --high 40 --fs 250 --name ecg -o /tmp/ecg.h --verify
       - name: Generate the same ECG band-pass at 1 kHz in double precision and verify it
         run: filter2c butter-bandpass --order 2 --low 0.5 --high 40 --fs 1000 --name ecg1k --precision double -o /tmp/ecg1k.h --verify
-      - name: Double precision example header is up to date
-        run: diff /tmp/ecg1k.h examples/ESP32SelfTestEcgDouble/ecg1k.h
 
   # The package says it works with numpy 1.26 and scipy 1.12 or newer (see CONTRIBUTING.md,
   # "Supported versions"), so test exactly those on the oldest supported Python.
