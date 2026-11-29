@@ -6,5 +6,5 @@
   "name": "lp40",
   "samples": 2000,
   "mode": "live",
-  "filter2c_version": "0.1.0"
+  "filter2c_version": "0.2.0"
 }

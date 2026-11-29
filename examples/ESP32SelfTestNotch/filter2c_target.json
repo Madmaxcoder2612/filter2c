@@ -5,5 +5,5 @@
   "fs_hz": 1000.0,
   "name": "notch50",
   "samples": 1024,
-  "filter2c_version": "0.1.0"
+  "filter2c_version": "0.2.0"
 }

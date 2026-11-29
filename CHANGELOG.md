@@ -2,7 +2,7 @@
 
 This project follows [Semantic Versioning](https://semver.org/). While the version is 0.x, the API may still change.
 
-## Unreleased
+## 0.2.0 (2026-11-29)
 
 ### Added
 

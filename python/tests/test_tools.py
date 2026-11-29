@@ -19,7 +19,7 @@ def test_release_notes_for_the_current_version():
     notes = load("release_notes")
     text = notes.main("v" + notes.package_version())
     assert "First public version" in text or len(text) > 50
-    assert "## " not in text.splitlines()[0]  # the heading itself is not part of the notes
+    assert not text.splitlines()[0].startswith("## ")  # the version heading is not part of the notes
 
 
 @pytest.mark.parametrize("tag", ["0.1.0", "v1", "release", "v0.1.0 ", "v9.9.9"])

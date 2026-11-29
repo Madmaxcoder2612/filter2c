@@ -5,5 +5,5 @@
   "fs_hz": 250.0,
   "name": "hp",
   "samples": 1024,
-  "filter2c_version": "0.1.0"
+  "filter2c_version": "0.2.0"
 }

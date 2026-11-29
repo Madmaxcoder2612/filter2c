@@ -17,7 +17,7 @@
 #ifndef FILTER2C_H
 #define FILTER2C_H
 
-#define FILTER2C_VERSION "0.1.0"
+#define FILTER2C_VERSION "0.2.0"
 
 #ifdef __cplusplus
 extern "C" {
