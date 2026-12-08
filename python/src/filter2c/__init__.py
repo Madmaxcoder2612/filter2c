@@ -8,6 +8,8 @@ from .design import (  # noqa: E402
     butterworth_bandpass,
     butterworth_highpass,
     butterworth_lowpass,
+    harmonic_series,
+    multi_notch,
     notch,
 )
 
@@ -17,6 +19,8 @@ __all__ = [
     "butterworth_highpass",
     "butterworth_lowpass",
     "notch",
+    "multi_notch",
+    "harmonic_series",
     "generate_header",
     "runtime_header",
     "__version__",

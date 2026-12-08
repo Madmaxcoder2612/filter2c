@@ -5,6 +5,7 @@ well behaved at higher orders. A single high-order polynomial does not.
 """
 from __future__ import annotations
 
+import warnings
 from dataclasses import dataclass
 
 import numpy as np
@@ -13,6 +14,7 @@ from scipy import signal
 MAX_ORDER = 16
 MIN_Q = 0.5
 MAX_Q = 100.0
+MAX_NOTCHES = 8
 
 
 @dataclass(frozen=True)
@@ -35,12 +37,28 @@ class FilterDesign:
     sos: np.ndarray
     q: float | None = None
     high_hz: float | None = None
+    notches_hz: tuple[float, ...] | None = None
 
     @property
     def sections(self) -> int:
         return int(self.sos.shape[0])
 
+    @property
+    def tones_hz(self) -> tuple[float, ...]:
+        """The frequencies this filter is meant to remove (empty for low-pass, high-pass, band-pass)."""
+        if self.notches_hz is not None:
+            return tuple(self.notches_hz)
+        if self.q is not None:
+            return (self.cutoff_hz,)
+        return ()
+
     def describe(self) -> str:
+        if self.notches_hz is not None:
+            listed = ", ".join(f"{f:g}" for f in self.notches_hz)
+            return (
+                f"{self.kind}, frequencies {listed} Hz, Q {self.q:g}, "
+                f"sampling {self.fs_hz:g} Hz"
+            )
         if self.q is not None:
             return (
                 f"{self.kind}, frequency {self.cutoff_hz:g} Hz, Q {self.q:g}, "
@@ -195,4 +213,99 @@ def notch(freq_hz: float, q: float, fs_hz: float) -> FilterDesign:
         cutoff_hz=freq_hz,
         sos=np.asarray(sos, dtype=np.float64),
         q=float(q),
+    )
+
+
+def _check_q(q: float) -> float:
+    if not np.isfinite(q) or not MIN_Q <= q <= MAX_Q:
+        raise ValueError(f"q must be between {MIN_Q:g} and {MAX_Q:g}, got {q!r}")
+    return float(q)
+
+
+def harmonic_series(base_hz: float, count: int, fs_hz: float) -> tuple[float, ...]:
+    """The frequencies ``base_hz, 2 * base_hz, ...`` up to ``count`` of them (the base counts).
+
+    ``harmonic_series(50, 3, 1000)`` is ``(50.0, 100.0, 150.0)``: mains hum and its
+    first two harmonics. Every harmonic must lie below fs_hz / 2.
+    """
+    if isinstance(count, bool) or not isinstance(count, (int, np.integer)):
+        raise ValueError(f"count must be an integer, got {count!r}")
+    if not 1 <= count <= MAX_NOTCHES:
+        raise ValueError(f"count must be between 1 and {MAX_NOTCHES}, got {count}")
+    fs_hz = _check_fs(fs_hz)
+    base_hz = _check_frequency("base_hz", base_hz, fs_hz)
+    series = []
+    for k in range(1, int(count) + 1):
+        harmonic = k * base_hz
+        if harmonic >= fs_hz / 2:
+            raise ValueError(
+                f"harmonic {k} ({harmonic:g} Hz) must be below fs_hz / 2 = {fs_hz / 2:g}"
+            )
+        series.append(float(harmonic))
+    return tuple(series)
+
+
+def multi_notch(freqs_hz, q: float, fs_hz: float) -> FilterDesign:
+    """Design a cascade of notch filters that removes several frequencies at once.
+
+    One notch section is designed per frequency, all with the same quality
+    factor ``q``, and the sections are put in ascending order of frequency.
+    A notch with a higher frequency is wider (about ``f / q``), so it removes a
+    wider band. Only the listed frequencies are removed, not anything in between.
+
+    Args:
+        freqs_hz: 1 to 8 centre frequencies in Hz, each between 0 and fs_hz / 2,
+            no two the same. Two tones closer than 1e-6 Hz count as the same
+            frequency and raise ValueError; tones that are closer than the
+            notch widths but further apart than that are accepted and only
+            trigger the overlap warning below.
+        q: quality factor, 0.5 to 100, used for every notch.
+        fs_hz: sampling rate in Hz.
+
+    Warns:
+        UserWarning if the bands of two notches overlap, because then the notches
+        also remove a little of each other's neighbourhood.
+    """
+    if isinstance(freqs_hz, (str, bytes)):
+        raise ValueError(f"freqs_hz must be a list of numbers, got {freqs_hz!r}")
+    try:
+        if any(isinstance(f, (bool, np.bool_)) for f in freqs_hz):
+            raise ValueError("booleans are not frequencies")
+        freqs = [float(f) for f in freqs_hz]
+    except (TypeError, ValueError) as error:
+        raise ValueError(f"freqs_hz must be a list of numbers, got {freqs_hz!r}") from error
+    fs_hz = _check_fs(fs_hz)
+    q = _check_q(q)
+    if not freqs:
+        raise ValueError("freqs_hz must contain at least one frequency")
+    if len(freqs) > MAX_NOTCHES:
+        raise ValueError(f"at most {MAX_NOTCHES} notch frequencies are supported, got {len(freqs)}")
+    for index, f in enumerate(freqs, start=1):
+        _check_frequency(f"frequency {index} ({f:g} Hz)", f, fs_hz)
+    freqs.sort()
+    for low, high in zip(freqs, freqs[1:]):
+        if high - low < 1e-6:
+            raise ValueError(f"the frequency {low:g} Hz is listed twice")
+    for low, high in zip(freqs, freqs[1:]):
+        if high - low < (low + high) / (2 * q):
+            warnings.warn(
+                f"the notches at {low:g} Hz and {high:g} Hz overlap at Q {q:g} "
+                f"(spacing {high - low:g} Hz, the half-widths of the two notches add up to "
+                f"about {(low + high) / (2 * q):g} Hz, so each reaches about that far "
+                f"from its centre); use a higher Q to separate them",
+                UserWarning, stacklevel=2,
+            )
+
+    rows = []
+    for f in freqs:
+        b, a = signal.iirnotch(f, q, fs=fs_hz)
+        rows.append(signal.tf2sos(b, a))
+    return FilterDesign(
+        kind="Multi-notch",
+        order=2 * len(freqs),
+        fs_hz=fs_hz,
+        cutoff_hz=freqs[0],
+        sos=np.asarray(np.concatenate(rows, axis=0), dtype=np.float64),
+        q=q,
+        notches_hz=tuple(freqs),
     )

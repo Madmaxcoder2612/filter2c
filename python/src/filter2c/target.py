@@ -30,6 +30,7 @@ from .design import (
     butterworth_bandpass,
     butterworth_highpass,
     butterworth_lowpass,
+    multi_notch,
     notch,
 )
 from .verify import (
@@ -141,6 +142,8 @@ static const float f2c_test_input[F2C_TEST_SAMPLES] = {{
 
 def _design_parameters(design: FilterDesign) -> dict:
     """The numbers needed to design the same filter again, for the metadata file."""
+    if design.notches_hz is not None:
+        return {"filter": "multi-notch", "freqs_hz": list(design.notches_hz), "q": design.q}
     if design.q is not None:
         return {"filter": "notch", "freq_hz": design.cutoff_hz, "q": design.q}
     if design.high_hz is not None:
@@ -157,6 +160,8 @@ def _design_from_meta(meta: dict) -> FilterDesign:
     kind, fs = meta.get("filter"), meta["fs_hz"]
     if kind == "notch":
         return notch(meta["freq_hz"], meta["q"], fs)
+    if kind == "multi-notch":
+        return multi_notch(meta["freqs_hz"], meta["q"], fs)
     if kind == "butterworth-bandpass":
         return butterworth_bandpass(meta["order"], meta["low_hz"], meta["high_hz"], fs)
     if kind == "butterworth-highpass":
@@ -184,9 +189,8 @@ def create_sketch(
             f"{folder.name!r} is not a usable sketch folder name "
             "(letters, digits, underscores and dashes only)"
         )
-    # A notch filter gets a tone at the frequency it is meant to remove.
-    tones = (design.cutoff_hz,) if design.q is not None else ()
-    x = make_test_signal(design.fs_hz, samples, tones_hz=tones)
+    # A notch filter gets a tone at each frequency it is meant to remove.
+    x = make_test_signal(design.fs_hz, samples, tones_hz=design.tones_hz)
     meta = {
         **_design_parameters(design),
         "fs_hz": design.fs_hz,

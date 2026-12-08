@@ -15,6 +15,7 @@ from filter2c import (
     butterworth_highpass,
     butterworth_lowpass,
     generate_header,
+    multi_notch,
     notch,
     runtime_header,
 )
@@ -41,6 +42,14 @@ def main() -> None:
         write(EXAMPLES / folder / f"{name}.h", generate_header(design, name))
         write(EXAMPLES / folder / "filter2c.h", runtime)
 
+    # HumNotchHarmonics: hand-written sketch, two generated headers (one notch, three notches).
+    for name, design in (
+        ("notch50", notch(50, 30, 1000)),
+        ("hum3", multi_notch([50, 100, 150], 30, 1000)),
+    ):
+        write(EXAMPLES / "HumNotchHarmonics" / f"{name}.h", generate_header(design, name))
+    write(EXAMPLES / "HumNotchHarmonics" / "filter2c.h", runtime)
+
     # Examples written entirely by the tool.
     for folder, design, name in (
         ("ESP32SelfTest", butterworth_lowpass(4, 40, 1000), "lp40"),
@@ -50,6 +59,10 @@ def main() -> None:
     ):
         for path in create_sketch(design, name, EXAMPLES / folder):
             print("wrote", path.relative_to(ROOT))
+    for path in create_sketch(
+        multi_notch([50, 100, 150], 30, 1000), "hum3", EXAMPLES / "ESP32SelfTestMultiNotch"
+    ):
+        print("wrote", path.relative_to(ROOT))
     # The case that 32 bit float cannot do at 1 kHz: the ECG band, as 64 bit double.
     for path in create_sketch(
         butterworth_bandpass(2, 0.5, 40, 1000), "ecg1k", EXAMPLES / "ESP32SelfTestEcgDouble",

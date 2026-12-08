@@ -2,6 +2,21 @@
 
 This project follows [Semantic Versioning](https://semver.org/). While the version is 0.x, the API may still change.
 
+## Unreleased
+
+### Added
+
+- **Multi-notch filter**: remove several frequencies at once, for example mains hum and its harmonics. `filter2c multi-notch --freq 50 --harmonics 3 --q 30 --fs 1000 -o hum3.h` (50, 100 and 150 Hz), or list the frequencies with `--freqs 50 100 150`. Also `filter2c target-sketch multi-notch ...` (not with `--live`) and the Python functions `multi_notch(freqs_hz, q, fs_hz)` and `harmonic_series(base_hz, count, fs_hz)`.
+- One section per frequency, sorted by frequency, one Q for all, at most 8 frequencies. Bands that overlap give a warning.
+- `--verify` measures the attenuation of the compiled C code at every frequency (`measure_attenuations`), one line each.
+- `FilterDesign` has an optional `notches_hz` field and a `tones_hz` property.
+- New examples: `examples/HumNotchHarmonics` (hand-written sketch, not yet run on a board) and `examples/ESP32SelfTestMultiNotch` (self-test sketch, not yet run on a board).
+
+### Changed
+
+- Nothing for existing users: `notch`, the other filters, the generated headers of 0.1.0 and 0.2.0 and the runtime `filter2c.h` are unchanged. A multi-notch header is a list of the same float or double sections that already existed.
+- A sketch folder made by `target-sketch multi-notch` cannot be read by `check-board-log` of 0.2.0; use 0.3.0 or newer for it.
+
 ## 0.2.0 (2026-11-29)
 
 ### Added

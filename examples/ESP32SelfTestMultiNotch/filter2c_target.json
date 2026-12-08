@@ -1,0 +1,13 @@
+{
+  "filter": "multi-notch",
+  "freqs_hz": [
+    50.0,
+    100.0,
+    150.0
+  ],
+  "q": 30.0,
+  "fs_hz": 1000.0,
+  "name": "hum3",
+  "samples": 1024,
+  "filter2c_version": "0.2.0"
+}

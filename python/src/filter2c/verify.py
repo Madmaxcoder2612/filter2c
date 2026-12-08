@@ -263,3 +263,27 @@ def measure_attenuation(
         samples=int(x.size),
         passed=bool(attenuation_db >= minimum_db),
     )
+
+
+def measure_attenuations(
+    design: FilterDesign,
+    header: str,
+    runtime: str,
+    name: str,
+    minimum_db: float = DEFAULT_MIN_ATTENUATION_DB,
+    compiler: str | None = None,
+    precision: str = "float",
+) -> list[Attenuation]:
+    """Measure the attenuation of the compiled C code at every tone the design removes.
+
+    One result per frequency in ``design.tones_hz``, in the same order. A design that has
+    no tone (a low-pass, for example) cannot be measured this way.
+    """
+    tones = design.tones_hz
+    if not tones:
+        raise VerificationError("this filter has no frequency to remove, so there is nothing to measure")
+    return [
+        measure_attenuation(design, header, runtime, name, frequency_hz=tone,
+                            minimum_db=minimum_db, compiler=compiler, precision=precision)
+        for tone in tones
+    ]

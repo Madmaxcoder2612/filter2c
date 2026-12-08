@@ -4,6 +4,7 @@ filter2c butter-lowpass ...        write C code for a Butterworth low-pass filte
 filter2c butter-highpass ...       write C code for a Butterworth high-pass filter
 filter2c butter-bandpass ...       write C code for a Butterworth band-pass filter
 filter2c notch ...                 write C code for a notch filter
+filter2c multi-notch ...           write C code for a notch filter with several frequencies
 filter2c target-sketch <filter>    write an ESP32 self-test sketch
 filter2c check-board-log ...       check what the board printed
 filter2c check-live-log ...        check a live run with the board's analog input
@@ -12,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import sys
+import warnings
 from pathlib import Path
 
 from . import __version__
@@ -22,6 +24,8 @@ from .design import (
     butterworth_bandpass,
     butterworth_highpass,
     butterworth_lowpass,
+    harmonic_series,
+    multi_notch,
     notch,
 )
 from .live import (
@@ -38,7 +42,7 @@ from .verify import (
     VerificationError,
     check_stability,
     compare_with_scipy,
-    measure_attenuation,
+    measure_attenuations,
 )
 
 _FLOAT_HINT = (
@@ -83,6 +87,29 @@ def _add_notch_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--fs", type=float, required=True, help="sampling rate in Hz")
     parser.add_argument("--name", default="filter", help="C name of the filter (default: filter)")
     parser.set_defaults(filter="notch")
+
+
+def _add_multi_notch_arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--freqs", type=float, nargs="+", metavar="F",
+        help="the frequencies to remove, in Hz (1 to 8 of them, for example 50 100 150)",
+    )
+    parser.add_argument(
+        "--freq", type=float,
+        help="with --harmonics: the base frequency in Hz (the fundamental, for example 50)",
+    )
+    parser.add_argument(
+        "--harmonics", type=int,
+        help="with --freq: how many frequencies to remove, counting the base itself "
+             "(3 gives F, 2F and 3F)",
+    )
+    parser.add_argument(
+        "--q", type=float, required=True,
+        help="quality factor, 0.5 to 100, the same for every frequency",
+    )
+    parser.add_argument("--fs", type=float, required=True, help="sampling rate in Hz")
+    parser.add_argument("--name", default="filter", help="C name of the filter (default: filter)")
+    parser.set_defaults(filter="multi-notch")
 
 
 def _add_tolerance_argument(parser: argparse.ArgumentParser) -> None:
@@ -141,6 +168,18 @@ def build_parser() -> argparse.ArgumentParser:
              f"(default: {DEFAULT_MIN_ATTENUATION_DB:g} dB)",
     )
 
+    multi_parser = sub.add_parser(
+        "multi-notch",
+        help="notch filter that removes several frequencies, for example mains hum and its harmonics",
+    )
+    _add_multi_notch_arguments(multi_parser)
+    _add_generate_arguments(multi_parser)
+    multi_parser.add_argument(
+        "--min-attenuation-db", type=float, default=DEFAULT_MIN_ATTENUATION_DB,
+        help=f"with --verify: required attenuation at every notch frequency "
+             f"(default: {DEFAULT_MIN_ATTENUATION_DB:g} dB)",
+    )
+
     sketch = sub.add_parser(
         "target-sketch",
         help="write an ESP32 sketch that runs the filter on the board and prints the result",
@@ -151,6 +190,7 @@ def build_parser() -> argparse.ArgumentParser:
         ("butter-highpass", _add_highpass_arguments, "Butterworth high-pass filter"),
         ("butter-bandpass", _add_bandpass_arguments, "Butterworth band-pass filter"),
         ("notch", _add_notch_arguments, "notch filter"),
+        ("multi-notch", _add_multi_notch_arguments, "notch filter with several frequencies"),
     ):
         p = sketch_sub.add_parser(filter_name, help=help_text)
         add_arguments(p)
@@ -197,7 +237,31 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _multi_notch_from_args(args: argparse.Namespace) -> FilterDesign:
+    """Build the multi-notch design from either --freqs or --freq with --harmonics."""
+    if args.freqs is not None and (args.freq is not None or args.harmonics is not None):
+        raise ValueError("use either --freqs, or --freq together with --harmonics, not both")
+    if args.freqs is not None:
+        freqs = args.freqs
+    elif args.freq is not None and args.harmonics is not None:
+        freqs = harmonic_series(args.freq, args.harmonics, args.fs)
+    elif args.freq is not None:
+        raise ValueError("--freq needs --harmonics (how many frequencies to remove)")
+    elif args.harmonics is not None:
+        raise ValueError("--harmonics needs --freq (the base frequency)")
+    else:
+        raise ValueError("give the frequencies with --freqs, or --freq together with --harmonics")
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        design = multi_notch(freqs, args.q, args.fs)
+    for item in caught:
+        print(f"warning: {item.message}", file=sys.stderr)
+    return design
+
+
 def _design_from_args(args: argparse.Namespace) -> FilterDesign:
+    if args.filter == "multi-notch":
+        return _multi_notch_from_args(args)
     if args.filter == "notch":
         return notch(args.freq, args.q, args.fs)
     if args.filter == "butter-highpass":
@@ -233,8 +297,7 @@ def _run_generate(args: argparse.Namespace) -> int:
         return 1
 
     if args.verify:
-        is_notch = args.filter == "notch"
-        tones = (design.cutoff_hz,) if is_notch else ()
+        tones = design.tones_hz  # empty for filters that are not notches
         result = compare_with_scipy(
             design, header, runtime, args.name, args.tolerance, tones_hz=tones,
             precision=precision,
@@ -246,17 +309,17 @@ def _run_generate(args: argparse.Namespace) -> int:
             f"tolerance {result.tolerance:.0e}, {result.samples} samples)"
         )
         failed = not result.passed
-        if is_notch:
-            att = measure_attenuation(
+        if tones:
+            for att in measure_attenuations(
                 design, header, runtime, args.name, minimum_db=args.min_attenuation_db,
                 precision=precision,
-            )
-            att_status = "PASS" if att.passed else "FAIL"
-            print(
-                f"Attenuation of a {att.frequency_hz:g} Hz tone by the C code: "
-                f"{att.attenuation_db:.0f} dB {att_status} (required: at least {att.minimum_db:g} dB)"
-            )
-            failed = failed or not att.passed
+            ):
+                att_status = "PASS" if att.passed else "FAIL"
+                print(
+                    f"Attenuation of a {att.frequency_hz:g} Hz tone by the C code: "
+                    f"{att.attenuation_db:.0f} dB {att_status} (required: at least {att.minimum_db:g} dB)"
+                )
+                failed = failed or not att.passed
         if failed:
             if precision == "float":
                 print(_FLOAT_HINT, file=sys.stderr)
@@ -265,6 +328,8 @@ def _run_generate(args: argparse.Namespace) -> int:
 
 
 def _run_target_sketch(args: argparse.Namespace) -> int:
+    if args.live and args.filter == "multi-notch":
+        raise ValueError("--live is not available for multi-notch, use the stored-signal self-test")
     design = _design_from_args(args)
     if args.live:
         if args.precision != "float":
@@ -362,7 +427,8 @@ def _run_check_live_log(args: argparse.Namespace) -> int:
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
-        if args.command in ("butter-lowpass", "butter-highpass", "butter-bandpass", "notch"):
+        if args.command in ("butter-lowpass", "butter-highpass", "butter-bandpass", "notch",
+                            "multi-notch"):
             return _run_generate(args)
         if args.command == "target-sketch":
             return _run_target_sketch(args)
