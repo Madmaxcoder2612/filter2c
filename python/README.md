@@ -22,7 +22,7 @@ Make an ECG band-pass filter (0.5 to 40 Hz at 250 Hz sampling), write the C head
 filter2c butter-bandpass --order 2 --low 0.5 --high 40 --fs 250 --name ecg -o ecg.h --write-runtime --verify
 ```
 
-Other filters: `butter-lowpass`, `butter-highpass` and `notch` (for example to remove 50 Hz mains hum).
+Other filters: `butter-lowpass`, `butter-highpass`, `notch` (for example to remove 50 Hz mains hum) and `multi-notch` (several tones at once, version 0.3.0 or newer).
 
 From Python:
 
@@ -45,9 +45,9 @@ float y = filter2c_process(&lp40, x);   /* once per sample, at exactly 1000 Hz *
 
 If 32-bit float is not precise enough for your filter (for example an ECG band-pass from 0.5 Hz at 1 kHz), add `--precision double`. The generated code then uses 64-bit numbers and the `filter2c_process_d` function. It is much slower on chips without a 64-bit floating-point unit.
 
-## Several mains tones at once (unreleased)
+## Several mains tones at once
 
-**Not in the 0.2.0 package on PyPI.** To try it, install from a clone of the [repository](https://github.com/Madmaxcoder2612/filter2c) with `python -m pip install -e "python[test]"`.
+Needs version 0.3.0 or newer.
 
 `multi-notch` puts one notch per frequency in a row, here at 50, 100 and 150 Hz:
 

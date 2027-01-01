@@ -21,16 +21,17 @@ A release puts one version on PyPI (`pip install filter2c`), on GitHub (a releas
 The project uses [semantic versioning](https://semver.org/): `0.x.y` while the API may still change, `MAJOR.MINOR.PATCH` after that. The number lives in four places, and a test (`test_release.py`) fails if they disagree. It also appears in every generated example. Do not edit them by hand:
 
 ```bash
-python tools/bump_version.py 0.2.0
+python tools/bump_version.py X.Y.Z
 ```
 
-This changes the four files, copies the runtime header to the Python package and regenerates the examples. Afterwards add a `## 0.2.0` section to `CHANGELOG.md` (and change "not yet released" in the old one to a date).
+This changes the four files, copies the runtime header to the Python package and regenerates the examples. Afterwards add a `## X.Y.Z (YYYY-MM-DD)` section to `CHANGELOG.md`, with the release date.
 
 ## Steps for every release
 
 1. **Main is green.** The latest CI run on `main` passed.
-2. **Bump and write the changelog** as above, run `python -m pytest`, and commit "Release X.Y.Z".
-3. **Dry run on TestPyPI.** In GitHub: Actions > Release > Run workflow > target `testpypi`. Then, in a clean environment:
+2. **Bump and write the changelog** as above and run `python -m pytest`.
+3. **Check both READMEs before anything is tagged**, then commit "Release X.Y.Z". Read `README.md` and `python/README.md` and look for: notes that still call something unreleased, the version a feature needs, counts (examples, portable examples, tests), and links to headings that were renamed. `python/README.md` is the PyPI page, and the page of a published version cannot be changed.
+4. **Dry run on TestPyPI.** In GitHub: Actions > Release > Run workflow > target `testpypi`. Then, in a clean environment:
 
    ```bash
    pip install -i https://test.pypi.org/simple/ --extra-index-url https://pypi.org/simple filter2c==X.Y.Z
@@ -38,7 +39,7 @@ This changes the four files, copies the runtime header to the Python package and
    filter2c butter-lowpass --order 4 --cutoff 40 --fs 1000 --name lp40 -o lp40.h --write-runtime --verify
    ```
 
-4. **Tag.** The workflow refuses a tag that does not match the version in `pyproject.toml` or has no changelog section:
+5. **Tag.** The workflow refuses a tag that does not match the version in `pyproject.toml` or has no changelog section:
 
    ```bash
    git tag vX.Y.Z
@@ -46,9 +47,9 @@ This changes the four files, copies the runtime header to the Python package and
    ```
 
    The workflow builds the package, installs the built wheel in a clean environment and runs it, then waits for approval of the `pypi` environment. After approval it publishes to PyPI and creates the GitHub release with the changelog text.
-5. **Check the result:** the project page on pypi.org, and `pip install filter2c` in a clean environment.
-6. **Arduino Library Manager.** The first time, the library is added by a pull request to Arduino's `library-registry` repository (add the repository URL to its list; follow the instructions in that repository, which may change). Its checks run `arduino-lint` and verify that the name is free. After that, new versions are picked up from the git tags of the repository, with the version taken from `library.properties`. The CI already runs the same `arduino-lint` check on every push.
-7. **After the release:** update the install section and badges in `README.md`.
+6. **Check the result:** the project page on pypi.org, and `pip install filter2c` in a clean environment.
+7. **Arduino Library Manager.** The first time, the library is added by a pull request to Arduino's `library-registry` repository (add the repository URL to its list; follow the instructions in that repository, which may change). Its checks run `arduino-lint` and verify that the name is free. After that, new versions are picked up from the git tags of the repository, with the version taken from `library.properties`. The CI already runs the same `arduino-lint` check on every push.
+8. **After the release:** if the installation was tried with the new version, say so in the install section of `README.md`, and update badges if needed.
 
 ## Rules
 

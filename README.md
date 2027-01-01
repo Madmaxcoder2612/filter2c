@@ -11,7 +11,7 @@ Design a digital filter in Python with SciPy, and get C code that runs the same 
 
 The code generation is the easy part. The point of this project is the **check**: the generated code is compiled, run on a test signal and compared with SciPy, and the tool tells you when 32-bit float is not precise enough for your filter.
 
-> **Early alpha, tried on one board.** The checks run on a PC, and every filter type has passed a float self-test on one ESP32-S3. A live check with the board's own analog input and the hum-removal examples have run on that board too. The released examples build with the Arduino toolchain (`arduino-cli`) for the ESP32-S3, and the two portable ones among them (`Butterworth40Hz`, `HumNotch50Hz`) also for the UNO R4 WiFi, but nothing has been run on a UNO R4. The [multi-notch filter](#several-mains-tones-at-once-multi-notch-unreleased) and its two examples are **unreleased**: they are in the source code, not yet in the 0.2.0 package on PyPI or in the Arduino Library Manager. Do not use the output in a safety-relevant system without your own verification. See [Limitations](#limitations).
+> **Early alpha, tried on one board.** The checks run on a PC, and every filter type has passed a float self-test on one ESP32-S3. A live check with the board's own analog input and the hum-removal examples have run on that board too. The examples build with the Arduino toolchain (`arduino-cli`) for the ESP32-S3, and the three portable ones among them (`Butterworth40Hz`, `HumNotch50Hz`, `HumNotchHarmonics`) also for the UNO R4 WiFi (compiled only, never run on UNO R4 hardware). The [multi-notch filter](#several-mains-tones-at-once-multi-notch) and its two examples need version 0.3.0 or newer. Do not use the output in a safety-relevant system without your own verification. See [Limitations](#limitations).
 
 ## Contents
 
@@ -22,7 +22,7 @@ The code generation is the easy part. The point of this project is the **check**
 - [Testing on a real board](#testing-on-a-real-board)
 - [Live check with the board's analog input](#live-check-with-the-boards-analog-input)
 - [Live demo: removing 50 Hz mains hum](#live-demo-removing-50-hz-mains-hum)
-- [Several mains tones at once: multi-notch (unreleased)](#several-mains-tones-at-once-multi-notch-unreleased)
+- [Several mains tones at once: multi-notch](#several-mains-tones-at-once-multi-notch)
 - [What is in the repository](#what-is-in-the-repository)
 - [Limitations](#limitations)
 - [Next steps](#next-steps)
@@ -56,7 +56,7 @@ The example filter is a **4th-order Butterworth low-pass, 40 Hz cutoff, 1000 Hz 
 | ESP32-S3 against the PC-compiled C code | not bit-identical: largest difference 3.3e-06 (the two compilers round differently) |
 | Time per sample on the ESP32-S3 | about 43 cycles = 0.18 µs, which is 0.02 % of one CPU core at 1 kHz sampling |
 | **Live 50 Hz hum on an ESP32-S3 pin**, notch at 50 Hz, Q 30 | 50 Hz component about 2040 counts before, about 30 after (about 36 dB less), read from a screenshot, so approximate ([details](#live-demo-removing-50-hz-mains-hum)) |
-| **Multi-notch (unreleased) on the ESP32-S3**: 50, 100 and 150 Hz, Q 30, 1000 Hz sampling, float, same test signal against SciPy | error 4.6e-06 of the peak: PASS, 121 cycles = 0.50 µs per sample ([log](results/esp32-s3-multi-notch-board-log.txt)) |
+| **Multi-notch on the ESP32-S3**: 50, 100 and 150 Hz, Q 30, 1000 Hz sampling, float, same test signal against SciPy | error 4.6e-06 of the peak: PASS, 121 cycles = 0.50 µs per sample ([log](results/esp32-s3-multi-notch-board-log.txt)) |
 | Gain of the compiled C code at 10, 40, 80 and 150 Hz | 0.9996, 0.7057, 0.0585, 0.0038 |
 | Closed-form Butterworth gain at the same frequencies | 1.0000, 0.7071, 0.0585, 0.0038 |
 
@@ -197,7 +197,7 @@ float y = filter2c_process(&lp40, x);     // once per sample, at exactly 1000 Hz
 
 The sampling rate in the code must match `--fs`. If your loop runs at a different rate, the filter has a different cutoff.
 
-**Arduino:** install it from the Library Manager: in the Arduino IDE open Sketch > Include Library > Manage Libraries, search for `filter2c` and click Install. With the command line: `arduino-cli lib install filter2c`. The eight examples then appear under File > Examples > filter2c. The double precision functions (`filter2c_process_d` and so on) need version 0.2.0 or newer. (Installing from the Library Manager and compiling `HumNotch50Hz` and `ESP32SelfTestEcgDouble` for the ESP32-S3 has been checked. Other boards are not tested, see [Limitations](#limitations).) Alternatively copy `src/filter2c.h` into your sketch folder. Then put your generated header next to your sketch. The example [Butterworth40Hz](examples/Butterworth40Hz/Butterworth40Hz.ino) reads pin A0 at 1000 Hz and prints the raw and filtered value for the Serial Plotter (921600 baud). It has run on an ESP32-S3, see the [live check](#live-check-with-the-boards-analog-input). The two multi-notch examples are not among those eight: they are unreleased, so get them from a clone of this repository (see [multi-notch](#several-mains-tones-at-once-multi-notch-unreleased)). The example [HumNotch50Hz](examples/HumNotch50Hz/HumNotch50Hz.ino) needs no extra parts: a bare jumper wire on an analog pin acts as an antenna and picks up mains hum, and the notch filter removes it from the plot. How much hum you see depends on your surroundings. It has run on an ESP32-S3, see the [live demo](#live-demo-removing-50-hz-mains-hum).
+**Arduino:** install it from the Library Manager: in the Arduino IDE open Sketch > Include Library > Manage Libraries, search for `filter2c` and click Install. With the command line: `arduino-cli lib install filter2c`. The ten examples then appear under File > Examples > filter2c. The double precision functions (`filter2c_process_d` and so on) need version 0.2.0 or newer, and the multi-notch and its two examples need 0.3.0 or newer. (Installing from the Library Manager and compiling `HumNotch50Hz` and `ESP32SelfTestEcgDouble` for the ESP32-S3 has been checked with earlier versions, not yet with 0.3.0. Other boards are not tested, see [Limitations](#limitations).) Alternatively copy `src/filter2c.h` into your sketch folder. Then put your generated header next to your sketch. The example [Butterworth40Hz](examples/Butterworth40Hz/Butterworth40Hz.ino) reads pin A0 at 1000 Hz and prints the raw and filtered value for the Serial Plotter (921600 baud). It has run on an ESP32-S3, see the [live check](#live-check-with-the-boards-analog-input). The example [HumNotch50Hz](examples/HumNotch50Hz/HumNotch50Hz.ino) needs no extra parts: a bare jumper wire on an analog pin acts as an antenna and picks up mains hum, and the notch filter removes it from the plot. How much hum you see depends on your surroundings. It has run on an ESP32-S3, see the [live demo](#live-demo-removing-50-hz-mains-hum).
 
 **Anything else with a C or C++ compiler** (ESP-IDF, STM32, Zephyr, bare metal): add the two headers to your project. There are no dependencies and no dynamic memory.
 
@@ -245,7 +245,7 @@ The sketch is also tested on the PC against a small stand-in for the Arduino fun
   <em>The self-test sketch after upload to the ESP32-S3 in the Arduino IDE. Parts of the file paths are covered with black boxes because they contain the author's computer user name.</em>
 </p>
 
-**All five filter types, on the real board.** The same self-test was run on the same ESP32-S3 for each filter type (the multi-notch is unreleased). Every log is in [results/](results/), and a test checks each one on every push.
+**All five filter types, on the real board.** The same self-test was run on the same ESP32-S3 for each filter type. Every log is in [results/](results/), and a test checks each one on every push.
 
 | Filter | Sampling rate | Error against SciPy (share of the output peak, limit 1e-4) | Clock cycles per sample | Time per sample |
 |---|---|---|---|---|
@@ -253,7 +253,7 @@ The sketch is also tested on the PC against a small stand-in for the Arduino fun
 | Butterworth high-pass, order 2, 0.5 Hz | 250 Hz | 5.0e-05 | 29 | 0.12 µs |
 | Butterworth band-pass, order 2 per edge, 0.5 to 40 Hz (ECG band) | 250 Hz | 6.9e-05 | 46 | 0.19 µs |
 | Notch, 50 Hz, Q 30 (the test signal contains a 50 Hz tone) | 1000 Hz | 6.0e-06 | 26 | 0.11 µs |
-| Multi-notch (unreleased), 50, 100 and 150 Hz, Q 30 | 1000 Hz | 4.6e-06 | 121 | 0.50 µs |
+| Multi-notch, 50, 100 and 150 Hz, Q 30 | 1000 Hz | 4.6e-06 | 121 | 0.50 µs |
 
 All five passed. The two filters with a cutoff close to zero frequency (high-pass and ECG band-pass) are the ones that come closest to the limit, about 50 % and 70 % of it, which matches the float32 behaviour described above. The times cover the filter only, after a warm-up pass, and exclude reading an ADC or printing.
 
@@ -337,9 +337,9 @@ Fitting sine waves to the 47 samples in the screenshot gives these amplitudes, i
 - **100 Hz and 150 Hz are untouched.** A notch removes one frequency only, so the orange line is not flat: the bumps in it are the 100 Hz wave. The raw signal swings across almost the whole 12-bit range of the ADC and the bottom of the wave looks flattened at the ADC's lower limit, which is what creates these extra frequencies.
 - **Read these numbers as approximate.** They come from locating the two lines in the screenshot pixel by pixel, which is accurate to roughly 20 counts, so the remaining 30 counts may be partly reading error. It is one run in one room, not a repeatable measurement. The compiled C code removes a pure 50 Hz tone by 98 dB in the PC tests.
 
-## Several mains tones at once: multi-notch (unreleased)
+## Several mains tones at once: multi-notch
 
-> **Not released yet.** `multi-notch` and the two examples `HumNotchHarmonics` and `ESP32SelfTestMultiNotch` are not in the 0.2.0 package from PyPI or the Arduino Library Manager. To use them, clone this repository and install it as shown under [Quick start](#quick-start).
+> `multi-notch` and the two examples `HumNotchHarmonics` and `ESP32SelfTestMultiNotch` need version 0.3.0 or newer.
 
 Real mains hum is rarely one pure tone: it also contains tones at two and three times the mains frequency, and higher. A single notch removes only one of them. `multi-notch` puts one notch per frequency in a row:
 
@@ -392,8 +392,8 @@ So more notches left much less of the hum in this run, but not a flat line. The 
 | [examples/ESP32SelfTestHighpass/](examples/ESP32SelfTestHighpass/), [ESP32SelfTestEcg](examples/ESP32SelfTestEcg/), [ESP32SelfTestNotch](examples/ESP32SelfTestNotch/) | The same self-test for the high-pass, the ECG band-pass and the notch |
 | [examples/ESP32SelfTestEcgDouble/](examples/ESP32SelfTestEcgDouble/) | The same self-test with double precision, for the ECG band at 1 kHz |
 | [examples/HumNotch50Hz/](examples/HumNotch50Hz/) | Sketch that removes 50 Hz hum from an analog pin, and its generated header |
-| [examples/HumNotchHarmonics/](examples/HumNotchHarmonics/) | Unreleased: sketch that plots the raw signal, three notches and eight notches, with its generated headers |
-| [examples/ESP32SelfTestMultiNotch/](examples/ESP32SelfTestMultiNotch/) | Unreleased: the same self-test for the multi-notch (50, 100 and 150 Hz) |
+| [examples/HumNotchHarmonics/](examples/HumNotchHarmonics/) | Sketch that plots the raw signal, three notches and eight notches, with its generated headers |
+| [examples/ESP32SelfTestMultiNotch/](examples/ESP32SelfTestMultiNotch/) | The same self-test for the multi-notch (50, 100 and 150 Hz) |
 | [results/](results/) | The real serial logs from the ESP32-S3 runs |
 | [NOTICE.md](NOTICE.md) | Prior art, licences, trademarks |
 
@@ -411,15 +411,15 @@ So more notches left much less of the hum in this run, but not a flat line. The 
 
 ## Limitations
 
-- **One board tested.** The self-test has passed on one ESP32-S3 (see [Testing on a real board](#testing-on-a-real-board)). Other boards, such as the classic ESP32 or the Arduino UNO R4, have not been tried. Besides the self-tests, the [live check](#live-check-with-the-boards-analog-input) and both hum demos have run on it. The PC tests use a C compiler (C99 and C++11, warnings as errors) and a small stand-in for the Arduino functions. The CI runs them on Linux, Windows and macOS with Python 3.11 to 3.14, and also runs the built package from a clean environment. The examples are also built with `arduino-cli`: checked locally for the ESP32-S3 (esp32 core 3.3.12), and the CI is set up to build them for the ESP32-S3 and the portable ones also for the Arduino UNO R4 WiFi. The two multi-notch examples were compiled and uploaded for the ESP32-S3 runs. Building `HumNotchHarmonics` for the UNO R4 is set up in CI but has not been confirmed yet.
-- **Multi-notch (unreleased).**
+- **One board tested.** The self-test has passed on one ESP32-S3 (see [Testing on a real board](#testing-on-a-real-board)). Other boards, such as the classic ESP32 or the Arduino UNO R4, have not been tried. Besides the self-tests, the [live check](#live-check-with-the-boards-analog-input) and both hum demos have run on it. The PC tests use a C compiler (C99 and C++11, warnings as errors) and a small stand-in for the Arduino functions. The CI runs them on Linux with Python 3.11 to 3.14 and on Windows and macOS with Python 3.12, and also runs the built package from a clean environment. The CI also builds all ten examples with `arduino-cli` for the ESP32-S3 (esp32 core 3.3.12) and the three portable ones for the Arduino UNO R4 WiFi. The UNO R4 builds are compile only: nothing has been run on UNO R4 hardware.
+- **Multi-notch.**
   - One Q for all frequencies, so the notch at 150 Hz is 3 times wider (about f / Q) than the one at 50 Hz.
   - Only the listed frequencies are targeted, not the ones in between. Hum that drifts away from a listed frequency is removed less well.
   - The filter needs a while to forget its start. As a time constant this is about Q / (pi * f) seconds, about 0.19 s at 50 Hz with Q 30 (approximate).
   - A high Q at a very low frequency compared with the sampling rate may fail the float check. Use `--precision double`.
   - On hardware, only the float 50, 100 and 150 Hz self-test and the 50 Hz hum demo have run, on one ESP32-S3. The 60, 120 and 180 Hz variant, double precision multi-notch and the Arduino UNO R4 have not been run on hardware.
 - **Float32 by default.** The error grows when the cutoff is below roughly 1 % of the sampling rate (see the table above). Double precision output fixes that but is slow on chips without a 64-bit floating-point unit (about 35 times slower on the ESP32-S3). Double precision has been run on one board and one filter (the ECG band at 1 kHz). Fixed-point output is not available yet.
-- **Five filter types.** Butterworth low-pass, high-pass and band-pass, a single-section notch, and (unreleased) a multi-notch. The notch is checked with one pure tone at its centre frequency. It has been tried live on one ESP32-S3 (the hum demo). All five have passed the float self-test on one ESP32-S3 (see the table in [Testing on a real board](#testing-on-a-real-board)).
+- **Five filter types.** Butterworth low-pass, high-pass and band-pass, a single-section notch, and a multi-notch. The notch is checked with one pure tone at its centre frequency. It has been tried live on one ESP32-S3 (the hum demo). All five have passed the float self-test on one ESP32-S3 (see the table in [Testing on a real board](#testing-on-a-real-board)).
 - **ECG filters are tight in float32.** The 0.5 to 40 Hz band-pass passes at 250 Hz and 500 Hz sampling with little margin and fails at 1 kHz (see the table above). On the board it used about 70 % of the error limit at 250 Hz. It has not been tested on real ECG data.
 - **The check covers one test signal.** It compares the output on a fixed signal (three sine waves and noise). It does not prove correctness for every possible input, and it does not check overflow behaviour or timing on the target.
 - **The compiler used for verification is the PC compiler.** A different compiler or a target without hardware float may give slightly different rounding.

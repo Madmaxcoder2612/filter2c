@@ -143,7 +143,6 @@ def test_filters_without_a_tone_have_no_tones():
 def test_new_names_are_exported_and_old_imports_still_work():
     assert {"multi_notch", "harmonic_series"} <= set(filter2c.__all__)
     from filter2c import notch as n, generate_header as g  # noqa: F401
-    assert filter2c.__version__ == "0.2.0"
 
 
 def test_old_positional_construction_still_works():

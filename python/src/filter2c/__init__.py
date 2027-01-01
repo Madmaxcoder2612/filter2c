@@ -1,6 +1,6 @@
 """filter2c: design digital filters with SciPy and generate verified C code."""
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 
 from .codegen import generate_header, runtime_header  # noqa: E402
 from .design import (  # noqa: E402

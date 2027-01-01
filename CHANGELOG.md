@@ -2,7 +2,7 @@
 
 This project follows [Semantic Versioning](https://semver.org/). While the version is 0.x, the API may still change.
 
-## Unreleased
+## 0.3.0 (2027-01-01)
 
 ### Added
 
@@ -15,7 +15,7 @@ This project follows [Semantic Versioning](https://semver.org/). While the versi
 
 ### Changed
 
-- Nothing for existing users: `notch`, the other filters, the generated headers of 0.1.0 and 0.2.0 and the runtime `filter2c.h` are unchanged. A multi-notch header is a list of the same float or double sections that already existed.
+- Nothing for existing users: `notch`, the other filters and the generated headers of 0.1.0 and 0.2.0 still work, and the runtime `filter2c.h` is unchanged apart from the version. A multi-notch header is a list of the same float or double sections that already existed.
 - A sketch folder made by `target-sketch multi-notch` cannot be read by `check-board-log` of 0.2.0; use 0.3.0 or newer for it.
 
 ## 0.2.0 (2026-11-29)
