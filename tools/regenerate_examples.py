@@ -42,10 +42,10 @@ def main() -> None:
         write(EXAMPLES / folder / f"{name}.h", generate_header(design, name))
         write(EXAMPLES / folder / "filter2c.h", runtime)
 
-    # HumNotchHarmonics: hand-written sketch, two generated headers (one notch, three notches).
+    # HumNotchHarmonics: hand-written sketch, two generated headers (three notches, eight notches).
     for name, design in (
-        ("notch50", notch(50, 30, 1000)),
         ("hum3", multi_notch([50, 100, 150], 30, 1000)),
+        ("hum8", multi_notch([50, 100, 150, 200, 250, 300, 350, 450], 30, 1000)),
     ):
         write(EXAMPLES / "HumNotchHarmonics" / f"{name}.h", generate_header(design, name))
     write(EXAMPLES / "HumNotchHarmonics" / "filter2c.h", runtime)

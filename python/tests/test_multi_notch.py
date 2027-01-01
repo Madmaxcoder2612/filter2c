@@ -45,6 +45,7 @@ needs_compiler = pytest.mark.skipif(find_compiler() is None, reason="no C compil
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURES = Path(__file__).parent / "fixtures"
 SETS = [(50, 100, 150), (60, 120, 180)]
+HUM8 = (50, 100, 150, 200, 250, 300, 350, 450)  # the HumNotchHarmonics example, at 1000 Hz
 PRECISIONS = ["float", "double"]
 
 
@@ -288,6 +289,19 @@ def test_every_tone_is_removed_by_the_c_code(freqs, precision):
     assert len(results) == 3 and all(r.passed for r in results)
     # measured here: float 98 to 127 dB, double 232 to 240 dB (the measurement floor)
     assert min(r.attenuation_db for r in results) > (90 if precision == "float" else 200)
+
+
+@needs_compiler
+@pytest.mark.parametrize("precision", PRECISIONS)
+def test_the_eight_example_tones_verify_in_c(precision):
+    design = multi_notch(HUM8, 30, 1000)
+    header = generate_header(design, "hum8", precision)
+    result = compare_with_scipy(design, header, runtime_header(), "hum8",
+                                tones_hz=design.tones_hz, precision=precision)
+    assert result.passed
+    results = measure_attenuations(design, header, runtime_header(), "hum8", precision=precision)
+    assert [r.frequency_hz for r in results] == [float(f) for f in HUM8]
+    assert all(r.passed for r in results)
 
 
 @needs_compiler
@@ -588,14 +602,15 @@ def test_committed_example_headers_are_up_to_date():
     """Numbers are compared, not bytes: SciPy's last digits can differ between platforms."""
     folder = ROOT / "examples" / "HumNotchHarmonics"
     number = re.compile(r"-?\d+\.\d+(?:e[-+]?\d+)?f")
-    for name, design in (("notch50", notch(50, 30, 1000)),
-                         ("hum3", multi_notch([50, 100, 150], 30, 1000))):
+    for name, design in (("hum3", multi_notch([50, 100, 150], 30, 1000)),
+                         ("hum8", multi_notch(HUM8, 30, 1000))):
         mine = (folder / f"{name}.h").read_text(encoding="utf-8").replace("\r\n", "\n")
         fresh = generate_header(design, name)
         assert number.sub("N", mine) == number.sub("N", fresh), name
         for x, y in zip(number.findall(mine), number.findall(fresh)):
             assert float(x[:-1]) == pytest.approx(float(y[:-1]), rel=1e-6, abs=1e-9)
     assert (folder / "filter2c.h").read_bytes() == (ROOT / "src" / "filter2c.h").read_bytes()
+    assert sorted(p.name for p in folder.glob("*.h")) == ["filter2c.h", "hum3.h", "hum8.h"]
 
 
 def test_the_harmonics_example_contains_the_commands_and_the_three_lines():
@@ -603,11 +618,15 @@ def test_the_harmonics_example_contains_the_commands_and_the_three_lines():
         encoding="utf-8").replace("\r\n", "\n")
     assert ("filter2c multi-notch --freq 50 --harmonics 3 --q 30 --fs 1000 --name hum3 "
             "-o hum3.h --write-runtime") in text
+    assert ("filter2c multi-notch --freqs 50 100 150 200 250 300 350 450 --q 30 --fs 1000 "
+            "--name hum8 -o hum8.h --write-runtime") in text
     # The sketch must say, in plain words, what has and has not been run on a board.
-    assert "this 50/100/150 Hz demo has not been run on a board yet" in text
+    assert "this raw/hum3/hum8 version has not been run on a board yet" in text
     assert "That variant was checked on the PC only and has not been run on a board." in text
     assert "60, 120 and 180" in text
-    assert '"raw:"' in text and '",notch50:"' in text and '",hum3:"' in text
+    assert "clipped into a near-square wave" in text.replace("\n * ", " ")
+    assert '"raw:"' in text and '",hum3:"' in text and '",hum8:"' in text
+    assert "notch50" not in text
     assert "921600" in text
 
 
@@ -631,7 +650,7 @@ def test_harmonics_sketch_runs_one_sample_and_prints_the_plotter_format(tmp_path
          str(main_cpp), "-o", str(exe)], capture_output=True, text=True)
     assert build.returncode == 0, build.stderr
     out = subprocess.run([str(exe)], capture_output=True, text=True, check=True).stdout
-    assert re.fullmatch(r"raw:-?[0-9.]+,notch50:-?[0-9.]+,hum3:-?[0-9.]+\n", out), out
+    assert re.fullmatch(r"raw:-?[0-9.]+,hum3:-?[0-9.]+,hum8:-?[0-9.]+\n", out), out
 
 
 def test_the_multi_notch_selftest_example_matches_the_tool(tmp_path):

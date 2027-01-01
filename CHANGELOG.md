@@ -10,7 +10,7 @@ This project follows [Semantic Versioning](https://semver.org/). While the versi
 - One section per frequency, sorted by frequency, one Q for all, at most 8 frequencies. Bands that overlap give a warning.
 - `--verify` measures the attenuation of the compiled C code at every frequency (`measure_attenuations`), one line each.
 - `FilterDesign` has an optional `notches_hz` field and a `tones_hz` property.
-- New examples: `examples/HumNotchHarmonics` (hand-written sketch, not yet run on a board) and `examples/ESP32SelfTestMultiNotch` (self-test sketch, not yet run on a board).
+- New examples: `examples/HumNotchHarmonics` (hand-written sketch that plots the raw signal, three notches `hum3` and eight notches `hum8`, not yet run on a board) and `examples/ESP32SelfTestMultiNotch` (self-test sketch, not yet run on a board).
 
 ### Changed
 
