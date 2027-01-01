@@ -2,8 +2,6 @@
  * HumNotchHarmonics: filter 50 Hz mains hum and its harmonics out of an analog input,
  * once with three notches and once with eight (sampling rate 1000 Hz, quality factor 30).
  *
- * NOTE: this raw/hum3/hum8 version has not been run on a board yet (remove this note after the board run).
- *
  * Real mains hum is rarely a pure 50 Hz tone: it also contains harmonics (100 Hz, 150 Hz and
  * higher). A strong pickup can go beyond the range of the analog input, so the raw signal can
  * be clipped into a near-square wave, which contains harmonics above 150 Hz. Three notches

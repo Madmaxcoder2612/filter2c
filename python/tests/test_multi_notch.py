@@ -621,7 +621,7 @@ def test_the_harmonics_example_contains_the_commands_and_the_three_lines():
     assert ("filter2c multi-notch --freqs 50 100 150 200 250 300 350 450 --q 30 --fs 1000 "
             "--name hum8 -o hum8.h --write-runtime") in text
     # The sketch must say, in plain words, what has and has not been run on a board.
-    assert "this raw/hum3/hum8 version has not been run on a board yet" in text
+    assert "has not been run on a board yet" not in text
     assert "That variant was checked on the PC only and has not been run on a board." in text
     assert "60, 120 and 180" in text
     assert "clipped into a near-square wave" in text.replace("\n * ", " ")

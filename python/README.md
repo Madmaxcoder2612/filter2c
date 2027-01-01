@@ -45,6 +45,18 @@ float y = filter2c_process(&lp40, x);   /* once per sample, at exactly 1000 Hz *
 
 If 32-bit float is not precise enough for your filter (for example an ECG band-pass from 0.5 Hz at 1 kHz), add `--precision double`. The generated code then uses 64-bit numbers and the `filter2c_process_d` function. It is much slower on chips without a 64-bit floating-point unit.
 
+## Several mains tones at once (unreleased)
+
+**Not in the 0.2.0 package on PyPI.** To try it, install from a clone of the [repository](https://github.com/Madmaxcoder2612/filter2c) with `python -m pip install -e "python[test]"`.
+
+`multi-notch` puts one notch per frequency in a row, here at 50, 100 and 150 Hz:
+
+```bash
+filter2c multi-notch --freq 50 --harmonics 3 --q 30 --fs 1000 --name hum3 -o hum3.h --write-runtime --verify
+```
+
+Or list the frequencies with `--freqs 50 100 150` (at most 8, one Q for all). From Python: `multi_notch([50, 100, 150], q=30, fs_hz=1000)`.
+
 ## What it checks
 
 - The filter stays stable after its coefficients are rounded to the output precision (32-bit float by default).

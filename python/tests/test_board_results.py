@@ -62,6 +62,21 @@ def test_saved_double_board_log_passes_and_is_exact():
     assert report.cycles_per_sample == pytest.approx(1622.0, abs=5.0)
 
 
+def test_saved_multi_notch_board_log_passes():
+    """The 50, 100 and 150 Hz multi-notch in float (README, multi-notch).
+
+    The committed example is compared with the tool in test_multi_notch.py, as numbers and not
+    byte for byte, so this run is not part of RUNS.
+    """
+    text = (ROOT / "results" / "esp32-s3-multi-notch-board-log.txt").read_text(encoding="utf-8")
+    report = check_board_log(ROOT / "examples" / "ESP32SelfTestMultiNotch", text)
+    assert report.passed and report.precision == "float"
+    assert report.tolerance == 1e-4
+    assert report.relative_error == pytest.approx(4.55e-6, abs=2e-7)
+    assert report.cpu_mhz == 240
+    assert report.cycles_per_sample == pytest.approx(121.0, abs=1.0)
+
+
 _NUMBER = re.compile(r"-?\d+\.\d+(?:e[-+]?\d+)?")
 
 

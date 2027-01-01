@@ -114,6 +114,8 @@ jobs:
               - examples/HumNotch50Hz
               - examples/Butterworth40Hz
               - examples/LiveCheck40Hz
+              - examples/HumNotchHarmonics
+              - examples/ESP32SelfTestMultiNotch
           - board: UNO R4 WiFi
             fqbn: arduino:renesas_uno:unor4wifi
             platforms: |
@@ -121,6 +123,7 @@ jobs:
             sketches: |
               - examples/HumNotch50Hz
               - examples/Butterworth40Hz
+              - examples/HumNotchHarmonics
     name: Arduino build (${{ matrix.board }})
     steps:
       - uses: actions/checkout@v4
