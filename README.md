@@ -11,6 +11,8 @@ Design a digital filter in Python with SciPy, and get C code that runs the same 
 
 The code generation is the easy part. The point of this project is the **check**: the generated code is compiled, run on a test signal and compared with SciPy, and the tool tells you when 32-bit float is not precise enough for your filter.
 
+**In plain words:** [FUNCTIONALITY.md](FUNCTIONALITY.md) explains what filter2c does, what it does not do, and answers common questions.
+
 > **Early alpha, tried on one board.** The checks run on a PC, and every filter type has passed a float self-test on one ESP32-S3. A live check with the board's own analog input and the hum-removal examples have run on that board too. The examples build with the Arduino toolchain (`arduino-cli`) for the ESP32-S3, and the three portable ones among them (`Butterworth40Hz`, `HumNotch50Hz`, `HumNotchHarmonics`) also for the UNO R4 WiFi (compiled only, never run on UNO R4 hardware). The [multi-notch filter](#several-mains-tones-at-once-multi-notch) and its two examples need version 0.3.0 or newer. Do not use the output in a safety-relevant system without your own verification. See [Limitations](#limitations).
 
 ## Contents
@@ -381,7 +383,7 @@ So more notches left much less of the hum in this run, but not a flat line. The 
 | [python/src/filter2c/verify.py](python/src/filter2c/verify.py) | Stability check, compile-and-compare against SciPy |
 | [python/src/filter2c/target.py](python/src/filter2c/target.py) | Writes the on-board self-test sketch and checks the board's printed output |
 | [python/src/filter2c/cli.py](python/src/filter2c/cli.py) | The `filter2c` command |
-| [python/tests/](python/tests/) | 419 tests, including a closed-form check and a check that a wrong coefficient is caught |
+| [python/tests/](python/tests/) | 484 tests, including a closed-form check and a check that a wrong coefficient is caught |
 | [examples/Butterworth40Hz/](examples/Butterworth40Hz/) | Arduino sketch that filters an analog input, and its generated header |
 | [examples/LiveCheck40Hz/](examples/LiveCheck40Hz/) | Live check with the board's analog input and one jumper wire |
 | [python/src/filter2c/live.py](python/src/filter2c/live.py) | Writes the live-check sketch and checks its output |

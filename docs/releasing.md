@@ -29,8 +29,10 @@ This changes the four files, copies the runtime header to the Python package and
 ## Steps for every release
 
 1. **Main is green.** The latest CI run on `main` passed.
-2. **Bump and write the changelog** as above and run `python -m pytest`.
+2. **Bump and write the changelog** as above, update the version line in `FUNCTIONALITY.md` by hand (the bump script does not, and its test fails until you do), and run `python -m pytest`.
 3. **Check both READMEs before anything is tagged**, then commit "Release X.Y.Z". Read `README.md` and `python/README.md` and look for: notes that still call something unreleased, the version a feature needs, counts (examples, portable examples, tests), and links to headings that were renamed. `python/README.md` is the PyPI page, and the page of a published version cannot be changed.
+
+   Then review `FUNCTIONALITY.md` statement by statement against the code and the logs in `results/`, not from memory or from the README. Check that its version line, updated by hand, names this release, and that its test (`python/tests/test_functionality_doc.py`) passes. The test covers only part of the document, so it does not replace the review. The release does not go ahead while anything in the document is wrong or out of date.
 4. **Dry run on TestPyPI.** In GitHub: Actions > Release > Run workflow > target `testpypi`. Then, in a clean environment:
 
    ```bash
